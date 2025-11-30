@@ -130,8 +130,14 @@ public class OrderService {
         // 모든 데이터가 설정된 후 한 번에 저장 (cascade로 OrderItem도 함께 저장됨)
         Order savedOrder = orderRepository.save(order);
         
-        // 주문 생성 이벤트 발행 (옵션 정보 포함)
-        orderMessageProducer.sendOrderCreatedEvent(savedOrder);
+        // 주문 생성 이벤트 발행 (예외 처리 필수 - RabbitMQ 연결 실패 시에도 주문 저장은 성공해야 함)
+        try {
+            orderMessageProducer.sendOrderCreatedEvent(savedOrder);
+        } catch (Exception e) {
+            // RabbitMQ 연결 실패해도 주문 저장은 성공
+            log.error("주문 이벤트 발행 실패: 주문 ID={}, 오류={}", savedOrder.getId(), e.getMessage());
+            // 주문은 이미 저장되었으므로 계속 진행
+        }
         
         return savedOrder;
     }

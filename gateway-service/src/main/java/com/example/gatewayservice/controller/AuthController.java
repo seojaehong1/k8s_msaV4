@@ -3,49 +3,49 @@ package com.example.gatewayservice.controller;
 import com.example.gatewayservice.dto.LoginRequest;
 import com.example.gatewayservice.dto.LoginResponse;
 import com.example.gatewayservice.dto.RegisterRequest;
-import com.example.gatewayservice.entity.User;
-import com.example.gatewayservice.repository.UserRepository;
 import com.example.gatewayservice.service.AuthService;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Mono;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/auth")
+@RequiredArgsConstructor
 public class AuthController {
 
-    @Autowired
-    private AuthService authService;
-
-    @Autowired
-    private UserRepository userRepository;
-
-    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private final AuthService authService;
 
     @PostMapping("/login")
     public Mono<ResponseEntity<LoginResponse>> login(@RequestBody LoginRequest loginRequest) {
-        return Mono.just(authService.login(loginRequest))
-                .map(response -> ResponseEntity.ok(response));
+        try {
+            log.info("로그인 요청: username={}", loginRequest != null ? loginRequest.getUsername() : null);
+            LoginResponse response = authService.login(loginRequest);
+            log.info("로그인 성공: username={}", response.getUsername());
+            return Mono.just(ResponseEntity.ok(response));
+        } catch (RuntimeException e) {
+            log.warn("로그인 실패: username={}, 오류={}", 
+                loginRequest != null ? loginRequest.getUsername() : null, e.getMessage());
+            return Mono.just(ResponseEntity.badRequest().build());
+        }
     }
 
     @PostMapping("/register")
     public Mono<ResponseEntity<Void>> register(@RequestBody RegisterRequest registerRequest) {
-        return Mono.just(registerRequest)
-                .flatMap(request -> {
-                    if (userRepository.findByUsername(request.getUsername()).isPresent()) {
-                        return Mono.just(ResponseEntity.badRequest().build());
-                    }
-
-                    User user = new User();
-                    user.setUsername(request.getUsername());
-                    user.setPassword(passwordEncoder.encode(request.getPassword()));
-                    user.setEmail(request.getEmail());
-                    user.setRole("USER");
-
-                    userRepository.save(user);
-                    return Mono.just(ResponseEntity.ok().build());
-                });
+        try {
+            log.info("회원가입 요청: username={}, email={}", 
+                registerRequest != null ? registerRequest.getUsername() : null,
+                registerRequest != null ? registerRequest.getEmail() : null);
+            authService.register(registerRequest);
+            log.info("회원가입 성공: username={}", 
+                registerRequest != null ? registerRequest.getUsername() : null);
+            return Mono.just(ResponseEntity.ok().build());
+        } catch (RuntimeException e) {
+            log.warn("회원가입 실패: username={}, 오류={}", 
+                registerRequest != null ? registerRequest.getUsername() : null, e.getMessage());
+            return Mono.just(ResponseEntity.badRequest().build());
+        }
     }
 } 

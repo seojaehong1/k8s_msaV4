@@ -26,6 +26,7 @@ public class OrderController {
      */
     @GetMapping
     public ResponseEntity<List<Order>> getAllOrders() {
+        log.info("전체 주문 조회 요청");
         return ResponseEntity.ok(orderService.getAllOrders());
     }
 
@@ -36,8 +37,10 @@ public class OrderController {
     @GetMapping("/{id}")
     public ResponseEntity<Order> getOrderById(@PathVariable Long id) {
         try {
+            log.info("주문 조회 요청: ID={}", id);
             return ResponseEntity.ok(orderService.getOrderById(id));
         } catch (RuntimeException e) {
+            log.warn("주문 조회 실패: ID={}, 오류={}", id, e.getMessage());
             return ResponseEntity.notFound().build();
         }
     }
@@ -48,6 +51,7 @@ public class OrderController {
      */
     @GetMapping("/user/{userId}")
     public ResponseEntity<List<Order>> getOrdersByUserId(@PathVariable Long userId) {
+        log.info("사용자별 주문 조회 요청: userId={}", userId);
         return ResponseEntity.ok(orderService.getOrdersByUserId(userId));
     }
 
@@ -58,6 +62,7 @@ public class OrderController {
      */
     @GetMapping("/status/{status}")
     public ResponseEntity<List<Order>> getOrdersByStatus(@PathVariable OrderStatus status) {
+        log.info("상태별 주문 조회 요청: status={}", status);
         return ResponseEntity.ok(orderService.getOrdersByStatus(status));
     }
 
@@ -67,6 +72,7 @@ public class OrderController {
      */
     @GetMapping("/today")
     public ResponseEntity<List<Order>> getTodayOrders() {
+        log.info("오늘 주문 조회 요청");
         return ResponseEntity.ok(orderService.getTodayOrders());
     }
 
@@ -76,6 +82,7 @@ public class OrderController {
      */
     @GetMapping("/active")
     public ResponseEntity<List<Order>> getActiveOrders() {
+        log.info("준비 중인 주문 조회 요청");
         return ResponseEntity.ok(orderService.getActiveOrders());
     }
 
@@ -139,9 +146,12 @@ public class OrderController {
             @PathVariable Long id,
             @RequestParam OrderStatus status) {
         try {
+            log.info("주문 상태 변경 요청: ID={}, status={}", id, status);
             Order updated = orderService.updateOrderStatus(id, status);
+            log.info("주문 상태 변경 성공: ID={}, status={}", id, status);
             return ResponseEntity.ok(updated);
         } catch (RuntimeException e) {
+            log.warn("주문 상태 변경 실패: ID={}, status={}, 오류={}", id, status, e.getMessage());
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
@@ -153,9 +163,12 @@ public class OrderController {
     @DeleteMapping("/{id}/cancel")
     public ResponseEntity<?> cancelOrder(@PathVariable Long id) {
         try {
+            log.info("주문 취소 요청: ID={}", id);
             Order cancelled = orderService.cancelOrder(id);
+            log.info("주문 취소 성공: ID={}", id);
             return ResponseEntity.ok(cancelled);
         } catch (RuntimeException e) {
+            log.warn("주문 취소 실패: ID={}, 오류={}", id, e.getMessage());
             return ResponseEntity.badRequest().body(e.getMessage());
         }
     }
@@ -167,9 +180,12 @@ public class OrderController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteOrder(@PathVariable Long id) {
         try {
+            log.info("주문 삭제 요청: ID={}", id);
             orderService.deleteOrder(id);
+            log.info("주문 삭제 성공: ID={}", id);
             return ResponseEntity.noContent().build();
         } catch (RuntimeException e) {
+            log.warn("주문 삭제 실패: ID={}, 오류={}", id, e.getMessage());
             return ResponseEntity.notFound().build();
         }
     }

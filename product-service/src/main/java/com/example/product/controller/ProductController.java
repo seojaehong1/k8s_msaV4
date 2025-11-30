@@ -1,74 +1,96 @@
 package com.example.product.controller;
 
 import com.example.product.model.Product;
-import com.example.product.repository.ProductRepository;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.example.product.service.ProductService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/products")
+@RequiredArgsConstructor
 public class ProductController {
 
-    @Autowired
-    private ProductRepository productRepository;
+    private final ProductService productService;
 
     @GetMapping
-    public List<Product> getAllProducts() {
-        return productRepository.findAll();
+    public ResponseEntity<List<Product>> getAllProducts() {
+        log.info("전체 상품 조회 요청");
+        return ResponseEntity.ok(productService.getAllProducts());
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<Product> getProductById(@PathVariable Long id) {
-        return productRepository.findById(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        try {
+            log.info("상품 조회 요청: ID={}", id);
+            return ResponseEntity.ok(productService.getProductById(id));
+        } catch (RuntimeException e) {
+            log.warn("상품 조회 실패: ID={}, 오류={}", id, e.getMessage());
+            return ResponseEntity.notFound().build();
+        }
     }
 
     @PostMapping
-    public Product createProduct(@RequestBody Product product) {
-        return productRepository.save(product);
+    public ResponseEntity<Product> createProduct(@RequestBody Product product) {
+        log.info("상품 생성 요청: name={}", product != null ? product.getName() : null);
+        Product created = productService.createProduct(product);
+        log.info("상품 생성 성공: ID={}, name={}", created.getId(), created.getName());
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<Product> updateProduct(@PathVariable Long id, @RequestBody Product product) {
-        return productRepository.findById(id)
-                .map(existingProduct -> {
-                    product.setId(id);
-                    return ResponseEntity.ok(productRepository.save(product));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        try {
+            log.info("상품 수정 요청: ID={}, name={}", id, product != null ? product.getName() : null);
+            Product updated = productService.updateProduct(id, product);
+            log.info("상품 수정 성공: ID={}", id);
+            return ResponseEntity.ok(updated);
+        } catch (RuntimeException e) {
+            log.warn("상품 수정 실패: ID={}, 오류={}", id, e.getMessage());
+            return ResponseEntity.notFound().build();
+        }
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteProduct(@PathVariable Long id) {
-        return productRepository.findById(id)
-                .map(product -> {
-                    productRepository.delete(product);
-                    return ResponseEntity.ok().<Void>build();
-                })
-                .orElse(ResponseEntity.notFound().build());
+        try {
+            log.info("상품 삭제 요청: ID={}", id);
+            productService.deleteProduct(id);
+            log.info("상품 삭제 성공: ID={}", id);
+            return ResponseEntity.ok().build();
+        } catch (RuntimeException e) {
+            log.warn("상품 삭제 실패: ID={}, 오류={}", id, e.getMessage());
+            return ResponseEntity.notFound().build();
+        }
     }
 
     @GetMapping("/category/{categoryId}")
-    public List<Product> getProductsByCategory(@PathVariable Long categoryId) {
-        return productRepository.findByCategoryId(categoryId);
+    public ResponseEntity<List<Product>> getProductsByCategory(@PathVariable Long categoryId) {
+        log.info("카테고리별 상품 조회 요청: categoryId={}", categoryId);
+        return ResponseEntity.ok(productService.getProductsByCategory(categoryId));
     }
 
     @GetMapping("/available")
-    public List<Product> getAvailableProducts() {
-        return productRepository.findByStockGreaterThan(0);
+    public ResponseEntity<List<Product>> getAvailableProducts() {
+        log.info("재고 있는 상품 조회 요청");
+        return ResponseEntity.ok(productService.getAvailableProducts());
     }
 
     @PatchMapping("/{id}/stock")
     public ResponseEntity<Product> updateProductStock(@PathVariable Long id, @RequestBody Integer stock) {
-        return productRepository.findById(id)
-                .map(product -> {
-                    product.setStock(stock);
-                    return ResponseEntity.ok(productRepository.save(product));
-                })
-                .orElse(ResponseEntity.notFound().build());
+        try {
+            log.info("상품 재고 수정 요청: ID={}, stock={}", id, stock);
+            Product updated = productService.updateProductStock(id, stock);
+            log.info("상품 재고 수정 성공: ID={}, stock={}", id, stock);
+            return ResponseEntity.ok(updated);
+        } catch (RuntimeException e) {
+            log.warn("상품 재고 수정 실패: ID={}, 오류={}", id, e.getMessage());
+            return ResponseEntity.notFound().build();
+        }
     }
 } 

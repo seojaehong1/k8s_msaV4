@@ -5,6 +5,20 @@ document.addEventListener('DOMContentLoaded', function() {
     loadProducts();
 });
 
+// JWT 토큰 포함 헤더 생성 함수 (Rule: thymeleaf-frontend-standard)
+function getAuthHeaders() {
+    const token = localStorage.getItem('token');
+    const headers = {
+        'Content-Type': 'application/json'
+    };
+    
+    if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
+    
+    return headers;
+}
+
 async function loadProducts() {
     try {
         const response = await fetch('/api/products');
@@ -75,9 +89,7 @@ async function saveProduct() {
         
         const response = await fetch(url, {
             method: method,
-            headers: {
-                'Content-Type': 'application/json'
-            },
+            headers: getAuthHeaders(),
             body: JSON.stringify(product)
         });
 
@@ -101,7 +113,8 @@ async function deleteProduct(id) {
 
     try {
         const response = await fetch(`/api/products/${id}`, {
-            method: 'DELETE'
+            method: 'DELETE',
+            headers: getAuthHeaders()
         });
 
         if (!response.ok) {
