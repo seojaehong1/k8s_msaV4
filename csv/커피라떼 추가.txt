@@ -1,0 +1,123 @@
+메뉴 코드	메뉴명	카테고리	기본 판매가	기본 용량	알레르기 정보	설명
+cof-001	아메리카노(ice)	커피	2000	591ml	NULL	메가MGC커피 블렌드 원두로 추출한 에스프레소에 물을 더해, 풍부한 바디감을 느낄 수 있는 스탠다드 커피.
+cof-002	꿀아메리카노(ice)	커피	2700	591ml	NULL	아메리카노의 묵직한 바디감에 달콤한 사양벌꿀이 소프트하게 어우러진 커피.
+cof-003	헤이즐넛아메리카노(ice)	커피	2700	591ml	NULL	아메리카노에 헤이즐넛의 풍성한 향과 달콤함을 담아 향긋하고 부드럽게 즐기는 커피.
+cof-004	바닐라아메리카노(ice)	커피	2700	710ml	NULL	아메리카노에 바닐라의 부드러운 향과 달콤함을 조화롭게 담아낸 커피.
+cof-005	메가리카노(ice)	커피	3300	946ml	NULL	깊고 진한 메가MGC커피 아메리카노를 960ml 더 큼직하게 즐길 수 있는 대용량 커피.
+lat-001	카페라떼(ice)	라떼	2900	591ml	우유	진한 에스프레소와 부드러운 우유가 어우러져 고소한 풍미를 완성한 라떼.
+lat-002	녹차라떼(ice)	라떼	3500	591ml	우유	향긋한 녹차에 우유를 더해 입 안에 부드러운 푸릇함을 선물하는 라떼
+lat-003	바닐라라떼(ice)	라떼	3400	591ml	우유	바닐라의 짙은 향과 풍부한 폼 밀크의 조화가 인상적인 달콤한 라떼.
+lat-004	헤이즐넛라떼(ice)	라떼	3400	591ml	우유	부드러운 카페라떼에 헤이즐넛의 풍부한 향과 달콤함을 담아 향긋하게 즐길 수 있는 라떼.
+lat-005	연유라떼(ice)	라떼	3900	591ml	우유	달콤한 연유와 에스프레소가 어우러진 부드럽고 달콤한 라떼.
+
+메뉴 코드	칼로리(kcal)	나트륨(mg)	탄수화물(g)	당류(g)	단백질(g)	지방(g)	포화지방(g)	카페인(mg)
+cof-001	12.2	2.4	2	0	0.9	0.1	0	204.2
+cof-002	162.2	7.2	39	30.6	0.9	0.3	0.1	198.6
+cof-003	113.6	0.6	27	15.8	1	0.2	0	196.7
+cof-004	122.7	3.6	27.3	20.2	1.1	1.1	0.1	211.5
+cof-005	16.7	0.7	2.1	0	1.5	0.3	0	290.8
+lat-001	145.1	88.5	13.3	9.2	8.5	6.5	3.8	199.1
+lat-002	288.5	52.3	46.3	21.2	8.5	7.7	4.8	135.9
+lat-003	239.2	74.1	37.9	23.7	7.1	6.6	3.9	195.1
+lat-004	240.5	63.1	32.9	9.7	9.1	8.1	5.1	204.6
+lat-005	351.5	123.6	35.7	31.9	11.8	18	8.5	165.9
+
+메뉴코드	재료구분	재료명	소요량	단위	비고
+cof-001	Base	정수(Water)	500	ml	
+cof-001	Coffee	에스프레소	2	shot	
+cof-001	Ice	각얼음	200	g	
+cof-001	Cup	24oz 아이스컵	1	ea	
+cof-002	Base	정수(Water)	480	ml	
+cof-002	Coffee	에스프레소	2	shot	
+cof-002	Syrup	꿀	20	g	
+cof-002	Ice	각얼음	200	g	선택
+cof-002	Cup	24oz 아이스컵	1	ea	
+cof-003	Base	정수(Water)	450	ml	
+cof-003	Coffee	에스프레소	2	shot	
+cof-003	Syrup	헤이즐넛 시럽	30	g	
+cof-003	Ice	각얼음	200	g	
+cof-003	Cup	24oz 아이스컵	1	ea	
+cof-004	Base	정수(Water)	450	ml	
+cof-004	Coffee	에스프레소	2	shot	
+cof-004	Syrup	바닐라 시럽	30	g	
+cof-004	Ice	각얼음	200	g	
+cof-004	Cup	24oz 아이스컵	1	ea	
+cof-005	Base	정수(Water)	700	ml	
+cof-005	Coffee	에스프레소	3	shot	
+cof-005	Ice	각얼음	250	g	
+cof-005	Cup	32oz 메가컵	1	ea	
+lat-001	Base	우유	450	ml	대용량
+lat-001	Coffee	에스프레소	2	shot	
+lat-001	Ice	각얼음	200	g	
+lat-001	Cup	24oz 아이스컵	1	ea	
+lat-002	Base	우유	400	ml	
+lat-002	Powder	말차 파우더	15	g	
+lat-002	Syrup	설탕 시럽	20	g	
+lat-002	Ice	각얼음	200	g	
+lat-002	Cup	24oz 아이스컵	1	ea	
+lat-003	Base	우유	420	ml	
+lat-003	Coffee	에스프레소	2	shot	
+lat-003	Syrup	바닐라 시럽	30	g	
+lat-003	Ice	각얼음	200	g	선택
+lat-003	Cup	24oz 아이스컵	1	ea	
+lat-004	Base	우유	420	ml	
+lat-004	Coffee	에스프레소	2	shot	
+lat-004	Syrup	헤이즐넛 시럽	30	g	
+lat-004	Ice	각얼음	200	g	
+lat-004	Cup	24oz 아이스컵	1	ea	
+lat-005	Base	우유	400	ml	
+lat-005	Coffee	에스프레소	2	shot	
+lat-005	Syrup	연유	40	g	
+lat-005	Ice	각얼음	200	g	
+lat-005	Cup	24oz 아이스컵	1	ea	
+
+
+메뉴코드	재료구분	재료명	소요량	단위	비고
+cof-001	Base	정수(Water)	500	ml	
+cof-001	Coffee	에스프레소	2	shot	
+cof-001	Ice	각얼음	200	g	
+cof-001	Cup	24oz 아이스컵	1	ea	
+cof-002	Base	정수(Water)	480	ml	
+cof-002	Coffee	에스프레소	2	shot	
+cof-002	Syrup	꿀	20	g	
+cof-002	Ice	각얼음	200	g	선택
+cof-002	Cup	24oz 아이스컵	1	ea	
+cof-003	Base	정수(Water)	450	ml	
+cof-003	Coffee	에스프레소	2	shot	
+cof-003	Syrup	헤이즐넛 시럽	30	g	
+cof-003	Ice	각얼음	200	g	
+cof-003	Cup	24oz 아이스컵	1	ea	
+cof-004	Base	정수(Water)	450	ml	
+cof-004	Coffee	에스프레소	2	shot	
+cof-004	Syrup	바닐라 시럽	30	g	
+cof-004	Ice	각얼음	200	g	
+cof-004	Cup	24oz 아이스컵	1	ea	
+cof-005	Base	정수(Water)	700	ml	
+cof-005	Coffee	에스프레소	3	shot	
+cof-005	Ice	각얼음	250	g	
+cof-005	Cup	32oz 메가컵	1	ea	
+lat-001	Base	우유	450	ml	대용량
+lat-001	Coffee	에스프레소	2	shot	
+lat-001	Ice	각얼음	200	g	
+lat-001	Cup	24oz 아이스컵	1	ea	
+lat-002	Base	우유	400	ml	
+lat-002	Powder	말차 파우더	15	g	
+lat-002	Syrup	설탕 시럽	20	g	
+lat-002	Ice	각얼음	200	g	
+lat-002	Cup	24oz 아이스컵	1	ea	
+lat-003	Base	우유	420	ml	
+lat-003	Coffee	에스프레소	2	shot	
+lat-003	Syrup	바닐라 시럽	30	g	
+lat-003	Ice	각얼음	200	g	선택
+lat-003	Cup	24oz 아이스컵	1	ea	
+lat-004	Base	우유	420	ml	
+lat-004	Coffee	에스프레소	2	shot	
+lat-004	Syrup	헤이즐넛 시럽	30	g	
+lat-004	Ice	각얼음	200	g	
+lat-004	Cup	24oz 아이스컵	1	ea	
+lat-005	Base	우유	400	ml	
+lat-005	Coffee	에스프레소	2	shot	
+lat-005	Syrup	연유	40	g	
+lat-005	Ice	각얼음	200	g	
+lat-005	Cup	24oz 아이스컵	1	ea	
+

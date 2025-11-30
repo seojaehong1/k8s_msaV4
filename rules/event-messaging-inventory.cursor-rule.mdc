@@ -1,0 +1,465 @@
+---
+name: event-messaging-inventory
+description: 'RabbitMQ를 통한 주문 → 재고 차감 및 재고 부족 알림 이벤트 통신 규칙 및 복잡한 Inventory Logic 원칙 참조.'
+always: false
+glob: '*service/**/messaging/*.java'
+---
+
+# 비동기 이벤트 통신 규칙 (주문 → 재고 → 알림)
+
+## 개요
+
+이 규칙은 프로젝트의 핵심 비동기 이벤트 통신 플로우인 **주문 생성 → 재고 차감 → 재고 부족 알림**을 정의합니다. RabbitMQ를 통한 이벤트 기반 아키텍처의 구현 원칙과 Inventory Service의 복잡한 재고 관리 로직을 명시합니다.
+
+## 이벤트 플로우 아키텍처
+
+### 전체 플로우
+
+```
+1. 주문 생성 (Order Service)
+   ↓
+2. order.created 이벤트 발행 (RabbitMQ)
+   ↓
+3. 재고 차감 처리 (Inventory Service)
+   ├─ 레시피 기반 원재료 차감
+   ├─ 옵션 매핑 기반 추가 원재료 차감
+   ├─ 재고 부족 시 카운터 증가
+   └─ 재고가 임계값 이하인 경우 inventory.low 이벤트 발행
+   ↓
+4. 재고 부족 알림 처리 (Notification Service)
+```
+
+## Exchange 및 Queue 구조
+
+### Exchange
+
+**이름**: `coffee-shop-exchange`  
+**타입**: `DirectExchange`  
+**영구성**: `true` (durable)
+
+**설정 위치**: 모든 서비스의 `RabbitMQConfig` 클래스
+
+```java
+@Bean
+public DirectExchange exchange() {
+    return new DirectExchange("coffee-shop-exchange", true, false);
+}
+```
+
+### 이벤트 플로우 1: 주문 생성 → 재고 차감
+
+**Routing Key**: `order.created`  
+**Queue**: `order.created`  
+**Producer**: `OrderService` → `OrderMessageProducer`  
+**Consumer**: `InventoryService` → `InventoryMessageConsumer`
+
+**플로우 설명**:
+1. Order Service에서 주문 저장 후 이벤트 발행
+2. Inventory Service가 이벤트 수신
+3. 주문 항목별로 재고 차감 처리
+
+### 이벤트 플로우 2: 재고 부족 → 알림
+
+**Routing Key**: `inventory.low`  
+**Queue**: `inventory.low`  
+**Producer**: `InventoryService` → `InventoryMessageConsumer` (내부 메서드)  
+**Consumer**: `NotificationService` → `NotificationMessageConsumer`
+
+**플로우 설명**:
+1. Inventory Service에서 재고 차감 후 임계값 이하인 경우 이벤트 발행
+2. Notification Service가 이벤트 수신
+3. 재고 부족 알림 출력 (콘솔 또는 외부 채널)
+
+## Order 이벤트 메시지 구조
+
+### OrderDTO 구조
+
+**위치**: `order-service/src/main/java/com/example/order/messaging/OrderDTO.java`
+
+```java
+public class OrderDTO {
+    private Long id;
+    private Long userId;
+    private String customerName;
+    private String customerEmail;
+    private LocalDateTime orderDate;
+    private String status;
+    private Integer totalPrice;
+    private List<OrderItemDTO> orderItems;  // 중요: 주문 항목 리스트
+}
+```
+
+### OrderItemDTO 구조 (재고 차감에 필수)
+
+**위치**: `order-service/src/main/java/com/example/order/messaging/OrderItemDTO.java`
+
+```java
+public class OrderItemDTO {
+    private Long id;
+    private Long menuId;           // 필수: 레시피 조회용
+    private String menuName;
+    private String menuCode;
+    private Integer quantity;      // 필수: 재고 차감 수량 계산용
+    private Integer price;
+    private Integer preparationTime;
+    private String options;        // 필수: 옵션 매핑 조회용 (JSON 배열 또는 쉼표 구분)
+}
+```
+
+### 옵션 필드 형식
+
+옵션 필드는 다음 형식 중 하나를 지원:
+- **JSON 배열**: `["샷추가(+600)", "바닐라시럽추가(+500)"]`
+- **쉼표 구분 문자열**: `"샷추가(+600),바닐라시럽추가(+500)"`
+
+옵션은 재고 차감 시 추가 원재료를 계산하는 데 필수입니다.
+
+## Inventory Logic 원칙
+
+### 1. 레시피 기반 재고 차감
+
+**원칙**:
+- 메뉴 ID를 기준으로 `RecipeMapping` 테이블에서 레시피 조회
+- 레시피에 정의된 모든 원재료를 조회
+- 주문 수량(`quantity`)을 곱하여 필요한 원재료 총량 계산
+- 각 원재료별로 재고 차감 처리
+
+**구현 위치**: `InventoryMessageConsumer.processInventoryDeduction()`
+
+**코드 예시**:
+```java
+// 메뉴의 레시피 조회
+List<RecipeMapping> recipeMappings = recipeMappingRepository.findByMenuId(menuId);
+
+// 필요한 원재료와 수량 계산 (기본 레시피)
+Map<Long, Double> requiredMaterials = new HashMap<>();
+for (RecipeMapping mapping : recipeMappings) {
+    Long rawMaterialId = mapping.getRawMaterialId();
+    Double requiredQty = mapping.getRequiredQuantity() * quantity;  // 수량 곱하기
+    requiredMaterials.merge(rawMaterialId, requiredQty, Double::sum);
+}
+```
+
+### 2. 옵션 매핑 기반 추가 재고 차감
+
+**원칙**:
+- 주문 항목의 `options` 필드에서 옵션명 추출
+- `OptionMapping` 테이블에서 옵션별 추가 원재료 조회
+- 주문 수량(`quantity`)을 곱하여 추가 원재료 총량 계산
+- 기본 레시피 재료와 합산하여 최종 필요량 계산
+
+**구현 위치**: `InventoryMessageConsumer.processInventoryDeduction()`
+
+**코드 예시**:
+```java
+// 옵션 추가 재료 계산
+if (options != null && !options.trim().isEmpty()) {
+    List<String> optionNames = parseOptions(options);  // 옵션 파싱
+    List<OptionMapping> optionMappings = optionMappingRepository.findByOptionNameIn(optionNames);
+    
+    for (OptionMapping optionMapping : optionMappings) {
+        Long rawMaterialId = optionMapping.getRawMaterialId();
+        Double additionalQty = optionMapping.getAdditionalQuantity() * quantity;
+        requiredMaterials.merge(rawMaterialId, additionalQty, Double::sum);
+    }
+}
+```
+
+### 3. 부족 Counter 5회 누적 시 자동 품절 처리
+
+**원칙**:
+- 원재료 부족으로 재고 차감 실패 시 `MenuFailureCounter` 증가
+- 메뉴별 실패 카운터를 별도로 관리
+- 실패 카운터가 **5회(MAX_FAILURE_COUNT = 5)** 누적되면 `menu.stock.exhausted` 이벤트 발행
+- 재고 차감 성공 시 실패 카운터 리셋
+
+**구현 위치**: `InventoryMessageConsumer.processInventoryDeduction()`
+
+**코드 예시**:
+```java
+private static final int MAX_FAILURE_COUNT = 5;
+
+// 메뉴별 실패 카운터 관리
+if (!allDeducted && menuFailureCount > 0) {
+    MenuFailureCounter failureCounter = menuFailureCounterRepository.findByMenuId(menuId)
+            .orElse(new MenuFailureCounter(null, menuId, 0));
+    
+    int newFailureCount = failureCounter.getFailureCount() + 1;
+    failureCounter.setFailureCount(newFailureCount);
+    menuFailureCounterRepository.save(failureCounter);
+    
+    // 5회 실패 시 품절 이벤트 발행
+    if (newFailureCount >= MAX_FAILURE_COUNT) {
+        sendMenuStockExhaustedEvent(menuId);
+    }
+} else if (allDeducted) {
+    // 성공 시 실패 카운터 리셋
+    menuFailureCounterRepository.findByMenuId(menuId)
+            .ifPresent(counter -> {
+                counter.setFailureCount(0);
+                menuFailureCounterRepository.save(counter);
+            });
+}
+```
+
+### 4. 재고 부족 알림 임계값 체크
+
+**원칙**:
+- 재고 차감 성공 후 현재 재고가 `lowThreshold` 이하인지 체크
+- 임계값 이하인 경우 `inventory.low` 이벤트 발행
+- 이벤트는 재고 차감 직후에 발행
+
+**구현 위치**: `InventoryMessageConsumer.processInventoryDeduction()`
+
+**코드 예시**:
+```java
+// 재고가 낮아지면 알림 발행
+if (rawMaterial.getCurrentStock() <= rawMaterial.getLowThreshold()) {
+    sendInventoryLowEvent(rawMaterialId, rawMaterial.getName(), rawMaterial.getCurrentStock());
+}
+```
+
+## 구현 원칙
+
+### 1. Order Service Producer 예외 처리
+
+**원칙**: RabbitMQ 연결 실패 시에도 주문 저장은 성공해야 함
+
+**이유**:
+- 주문 데이터는 반드시 저장되어야 하는 중요한 비즈니스 데이터
+- RabbitMQ는 비동기 처리이므로 연결 실패가 발생해도 주문 자체는 성공해야 함
+- 재고 차감 실패는 나중에 보상 트랜잭션으로 처리 가능
+
+**구현 방법**:
+- `OrderService.createOrder()`에서 이벤트 발행 시 try-catch로 예외 처리
+- RabbitMQ 예외 발생 시 로그만 남기고 주문 저장은 계속 진행
+
+**코드 예시**:
+```java
+@Transactional
+public Order createOrder(OrderCreateRequest request) {
+    // ... 주문 생성 로직 ...
+    
+    Order savedOrder = orderRepository.save(order);
+    
+    // 주문 생성 이벤트 발행 (예외 처리 필수)
+    try {
+        orderMessageProducer.sendOrderCreatedEvent(savedOrder);
+    } catch (Exception e) {
+        // RabbitMQ 연결 실패해도 주문 저장은 성공
+        log.error("주문 이벤트 발행 실패: 주문 ID={}, 오류={}", savedOrder.getId(), e.getMessage());
+        // 주문은 이미 저장되었으므로 계속 진행
+    }
+    
+    return savedOrder;
+}
+```
+
+**Producer 메서드 예외 처리**:
+```java
+public void sendOrderCreatedEvent(Order order) {
+    try {
+        OrderDTO orderDTO = OrderDTO.from(order);
+        rabbitTemplate.convertAndSend(EXCHANGE, "order.created", orderDTO);
+        log.info("주문 생성 이벤트 발행: 주문 ID={}", order.getId());
+    } catch (Exception e) {
+        log.error("주문 이벤트 발행 실패: 주문 ID={}, 오류={}", order.getId(), e.getMessage());
+        // 예외를 다시 던지지 않고 로그만 남김 (선택적)
+        // 또는 RuntimeException으로 감싸서 던질 수 있음 (호출부에서 처리)
+        throw new RuntimeException("이벤트 발행 실패: " + e.getMessage(), e);
+    }
+}
+```
+
+### 2. Consumer 트랜잭션 처리
+
+**원칙**: Consumer에서 재고 차감은 반드시 트랜잭션으로 처리
+
+**이유**:
+- 여러 원재료를 차감하는 과정에서 일부만 성공하면 데이터 불일치 발생
+- 원자적 처리 필요 (All or Nothing)
+
+**구현 방법**:
+- `@Transactional` 어노테이션 사용
+- 전체 원재료 차감이 성공해야만 커밋
+
+**코드 예시**:
+```java
+@RabbitListener(queues = "order.created")
+@Transactional
+public void handleOrderCreated(OrderDTO order) {
+    // 모든 원재료 차감이 성공해야 커밋
+    // 하나라도 실패하면 롤백
+    for (OrderItemDTO item : order.getOrderItems()) {
+        processInventoryDeduction(item);
+    }
+}
+```
+
+### 3. 메시지 중복 처리
+
+**원칙**: 멱등성(idempotency) 고려
+
+**현재 구현**:
+- 동일한 주문 ID로 여러 번 재고 차감이 발생할 수 있음
+- 멱등성 체크는 현재 구현되지 않음
+
+**향후 개선**:
+- 주문 ID와 재고 차감 여부를 기록하여 중복 처리 방지
+- 또는 메시지 ID를 사용한 중복 체크
+
+### 4. 재고 차감 실패 시 보상 트랜잭션
+
+**원칙**: 재고 차감 실패 시 주문 취소 처리
+
+**현재 구현**:
+- 재고 차감 실패 시 로그만 남김
+- 주문은 이미 생성되어 있음
+
+**향후 개선**:
+- 재고 차감 실패 시 주문 취소 이벤트 발행
+- Order Service에서 이벤트 수신하여 주문 상태 변경
+
+## 메시지 구조 상세
+
+### InventoryLowEvent 구조
+
+**위치**: `inventory-service/src/main/java/com/example/inventory/messaging/InventoryLowEvent.java`
+
+```java
+public class InventoryLowEvent {
+    private Long rawMaterialId;      // 원재료 ID
+    private String rawMaterialName;  // 원재료명
+    private Integer currentStock;    // 현재 재고
+    private LocalDateTime timestamp; // 발생 시간
+}
+```
+
+### MenuStockExhaustedEvent 구조
+
+**위치**: `inventory-service/src/main/java/com/example/inventory/messaging/MenuStockExhaustedEvent.java`
+
+```java
+public class MenuStockExhaustedEvent {
+    private Long menuId;            // 메뉴 ID
+    private LocalDateTime timestamp; // 발생 시간
+}
+```
+
+## RabbitMQ 설정 원칙
+
+### Exchange 설정
+
+모든 서비스에서 동일한 Exchange 이름 사용:
+```java
+private static final String EXCHANGE = "coffee-shop-exchange";
+```
+
+### Queue 설정
+
+**영구성(durable)**: `true`  
+**자동 삭제(auto-delete)**: `false`
+
+```java
+@Bean
+public Queue orderCreatedQueue() {
+    return new Queue("order.created", true, false, false);
+}
+
+@Bean
+public Queue inventoryLowQueue() {
+    return new Queue("inventory.low", true, false, false);
+}
+```
+
+### Binding 설정
+
+```java
+@Bean
+public Binding bindingOrderCreated(Queue orderCreatedQueue, DirectExchange exchange) {
+    return BindingBuilder.bind(orderCreatedQueue)
+            .to(exchange)
+            .with("order.created");
+}
+
+@Bean
+public Binding bindingInventoryLow(Queue inventoryLowQueue, DirectExchange exchange) {
+    return BindingBuilder.bind(inventoryLowQueue)
+            .to(exchange)
+            .with("inventory.low");
+}
+```
+
+## 개발 체크리스트
+
+이벤트 메시징 관련 코드 작성 시 다음을 확인하세요:
+
+- [ ] Exchange 이름이 `coffee-shop-exchange`로 통일되어 있는가?
+- [ ] Routing Key가 정확한가? (`order.created`, `inventory.low`)
+- [ ] OrderDTO에 `menuId`, `quantity`, `options` 필드가 포함되어 있는가?
+- [ ] Producer에서 RabbitMQ 예외 처리가 되어 있는가?
+- [ ] Consumer에 `@Transactional`이 적용되어 있는가?
+- [ ] 레시피 기반 재고 차감 로직이 구현되어 있는가?
+- [ ] 옵션 매핑 기반 추가 재고 차감 로직이 구현되어 있는가?
+- [ ] 부족 카운터 5회 누적 시 품절 이벤트 발행이 구현되어 있는가?
+- [ ] 재고 임계값 체크 후 알림 이벤트 발행이 구현되어 있는가?
+- [ ] 옵션 파싱 로직이 JSON 배열과 쉼표 구분 문자열을 모두 지원하는가?
+
+## 예외 상황 처리
+
+### 1. RabbitMQ 연결 실패
+
+**Order Service**:
+- 주문 저장은 성공
+- 이벤트 발행 실패 로그 기록
+- 재고 차감은 보상 트랜잭션으로 처리 (향후 구현)
+
+**Inventory Service**:
+- Consumer는 RabbitMQ 재연결 로직이 있음
+- 메시지는 큐에 남아있어 재연결 후 처리됨
+
+### 2. 재고 차감 실패
+
+**현재 처리**:
+- 실패 카운터 증가
+- 5회 누적 시 품절 이벤트 발행
+- 주문은 그대로 유지 (재고 부족 주문)
+
+**향후 개선**:
+- 주문 취소 이벤트 발행
+- 고객에게 알림
+
+### 3. 메시지 처리 실패
+
+**현재 처리**:
+- Consumer에서 예외 발생 시 메시지 재시도
+- Spring AMQP의 기본 재시도 메커니즘 사용
+
+**설정**:
+```properties
+spring.rabbitmq.listener.simple.retry.enabled=true
+spring.rabbitmq.listener.simple.retry.max-attempts=15
+```
+
+## 로깅 규칙
+
+### Producer 로깅
+
+```java
+log.info("주문 생성 이벤트 발행: 주문 ID={}, 주문 항목 수={}", order.getId(), order.getOrderItems().size());
+```
+
+### Consumer 로깅
+
+```java
+log.info("재고 서비스: 주문 생성 이벤트 수신 - 주문 ID={}", order.getId());
+log.info("원재료 차감 성공: {} (요청: {}{}, 남은 재고: {}{})", 
+    rawMaterial.getName(), requiredStock, rawMaterial.getUnit(), 
+    rawMaterial.getCurrentStock(), rawMaterial.getUnit());
+log.error("원재료 부족: {} (요청: {}{}, 현재: {}{}) - 실패 횟수: {}", 
+    rawMaterial.getName(), requiredStock, rawMaterial.getUnit(), 
+    currentStock, rawMaterial.getUnit(), newFailureCount);
+```
+
+---
+**이 규칙은 비동기 이벤트 통신 구현 시 반드시 준수해야 합니다.**

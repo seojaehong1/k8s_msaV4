@@ -1,0 +1,698 @@
+---
+name: thymeleaf-frontend-standard
+description: 'Thymeleaf 기반 Frontend Template 및 JavaScript 구현 표준. Bootstrap 5 및 SSR 구조 준수.'
+always: false
+glob: /gateway-service/src/main/resources/**/*.html, /gateway-service/src/main/resources/static/**/*.js
+---
+
+# Thymeleaf 프론트엔드 표준 규칙
+
+## 개요
+
+Gateway Service의 프론트엔드는 **Thymeleaf 템플릿 엔진**을 사용한 **서버 사이드 렌더링(SSR)** 구조입니다. 클라이언트 사이드 렌더링(CSR) 대신 SSR을 활용하여 빠른 초기 로딩과 SEO 최적화를 달성합니다.
+
+## 기술 스택
+
+### 필수 기술
+- **Thymeleaf 3.x**: 서버 사이드 템플릿 엔진
+- **Bootstrap 5**: UI 프레임워크 (CDN 사용)
+- **순수 JavaScript (ES6+)**: 클라이언트 사이드 스크립트 (프레임워크 없음)
+- **Fetch API**: AJAX 요청 처리
+- **localStorage**: JWT 토큰 및 사용자 정보 저장
+
+### 제한 사항
+- ❌ Vue.js, React, Angular 등 프론트엔드 프레임워크 사용 금지
+- ❌ TypeScript 사용 금지 (순수 JavaScript만 사용)
+- ❌ 빌드 도구(Vite, Webpack 등) 사용 금지
+- ❌ Node.js 기반 개발 환경 불필요
+
+## Thymeleaf 템플릿 구조
+
+### 기본 HTML 구조
+
+모든 HTML 파일은 다음 구조를 따라야 합니다:
+
+```html
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>페이지 제목</title>
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Bootstrap Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <!-- 커스텀 CSS -->
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <!-- 페이지 내용 -->
+    
+    <!-- Bootstrap 5 JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- 커스텀 JavaScript -->
+    <script src="/js/xxx.js"></script>
+</body>
+</html>
+```
+
+### Thymeleaf 네임스페이스 선언
+
+**필수**: 모든 HTML 파일은 Thymeleaf 네임스페이스를 선언해야 합니다:
+
+```html
+<html xmlns:th="http://www.thymeleaf.org">
+```
+
+### Thymeleaf 문법 사용 규칙
+
+#### 1. 텍스트 출력
+
+```html
+<!-- 서버 사이드 데이터 바인딩 -->
+<p th:text="${message}">기본 텍스트</p>
+
+<!-- HTML 이스케이프 없이 출력 -->
+<div th:utext="${htmlContent}"></div>
+```
+
+#### 2. 조건부 렌더링
+
+```html
+<!-- 조건부 표시 -->
+<div th:if="${isAuthenticated}">
+    로그인된 사용자만 보이는 내용
+</div>
+
+<div th:unless="${isAuthenticated}">
+    로그인하지 않은 사용자만 보이는 내용
+</div>
+
+<!-- 다중 조건 -->
+<div th:switch="${user.role}">
+    <p th:case="'ADMIN'">관리자</p>
+    <p th:case="'USER'">일반 사용자</p>
+    <p th:case="*">기타</p>
+</div>
+```
+
+#### 3. 반복문
+
+```html
+<!-- 리스트 반복 -->
+<ul>
+    <li th:each="item : ${items}" th:text="${item.name}">항목</li>
+</ul>
+
+<!-- 반복 상태 변수 사용 -->
+<div th:each="item, iterStat : ${items}">
+    <span th:text="${iterStat.index}">인덱스</span>
+    <span th:text="${iterStat.count}">카운트</span>
+    <span th:text="${item.name}">이름</span>
+</div>
+```
+
+#### 4. 링크 및 URL
+
+```html
+<!-- 동적 URL 생성 -->
+<a th:href="@{/products/{id}(id=${product.id})}">상품 보기</a>
+
+<!-- 쿼리 파라미터 포함 -->
+<a th:href="@{/search(q=${query}, page=${page})}">검색</a>
+
+<!-- 정적 리소스 참조 -->
+<link th:href="@{/css/style.css}" rel="stylesheet">
+<script th:src="@{/js/app.js}"></script>
+```
+
+#### 5. 폼 처리
+
+```html
+<form th:action="@{/api/orders}" method="post" th:object="${orderForm}">
+    <input type="text" th:field="*{customerName}" />
+    <input type="email" th:field="*{customerEmail}" />
+    <button type="submit">주문하기</button>
+</form>
+```
+
+## Bootstrap 5 사용 규칙
+
+### CDN 방식 사용
+
+**필수**: Bootstrap 5는 CDN을 통해 로드합니다:
+
+```html
+<!-- CSS -->
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+
+<!-- Icons -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+
+<!-- JavaScript Bundle -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+```
+
+### Bootstrap 클래스 우선 사용 원칙
+
+**원칙**: 커스텀 CSS보다 Bootstrap 5 클래스를 우선적으로 사용합니다.
+
+#### 허용되는 커스텀 CSS
+- 프로젝트 브랜드 색상 정의
+- 레이아웃 관련 스타일 (컨테이너 크기, 간격 등)
+- 애니메이션 효과
+- Bootstrap으로 표현하기 어려운 복잡한 디자인
+
+#### 금지되는 커스텀 CSS
+- Bootstrap에서 제공하는 기본 컴포넌트 스타일 재정의
+- 반응형 유틸리티 클래스 재정의
+
+### Bootstrap 컴포넌트 사용 예시
+
+```html
+<!-- 버튼 -->
+<button class="btn btn-primary">Primary</button>
+<button class="btn btn-outline-secondary">Secondary</button>
+
+<!-- 카드 -->
+<div class="card">
+    <div class="card-header">제목</div>
+    <div class="card-body">내용</div>
+</div>
+
+<!-- 모달 -->
+<div class="modal" id="exampleModal">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">모달 제목</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">모달 내용</div>
+        </div>
+    </div>
+</div>
+
+<!-- 반응형 그리드 -->
+<div class="container">
+    <div class="row">
+        <div class="col-md-6 col-lg-4">컬럼 1</div>
+        <div class="col-md-6 col-lg-4">컬럼 2</div>
+        <div class="col-md-12 col-lg-4">컬럼 3</div>
+    </div>
+</div>
+```
+
+## JavaScript 구현 규칙
+
+### 파일 구조
+
+**위치**: `gateway-service/src/main/resources/static/js/`
+
+**파일명 규칙**: 
+- 기능별로 분리 (예: `products.js`, `orders.js`)
+- 소문자와 하이픈 사용 (kebab-case)
+
+### API 호출 규칙
+
+#### 1. 모든 API 호출은 Gateway API 경로 사용
+
+**필수**: 모든 AJAX API 호출은 `/api/...` 경로를 통해 Gateway Service로 라우팅됩니다.
+
+```javascript
+// ✅ 올바른 예시
+const response = await fetch('/api/products');
+const response = await fetch('/api/orders');
+const response = await fetch('/api/inventory/raw-materials');
+
+// ❌ 잘못된 예시 (직접 서비스 호출)
+const response = await fetch('http://localhost:8001/api/products');  // 금지
+const response = await fetch('/products');  // 금지 (Gateway 경로 아님)
+```
+
+#### 2. Fetch API 사용
+
+**필수**: 모든 AJAX 요청은 Fetch API를 사용합니다 (jQuery, axios 등 사용 금지).
+
+```javascript
+// GET 요청
+async function loadProducts() {
+    try {
+        const response = await fetch('/api/products');
+        if (!response.ok) {
+            throw new Error('상품 목록을 불러오는데 실패했습니다.');
+        }
+        const products = await response.json();
+        // 처리 로직
+    } catch (error) {
+        console.error('오류:', error);
+        alert('오류가 발생했습니다.');
+    }
+}
+
+// POST 요청
+async function createOrder(orderData) {
+    try {
+        const response = await fetch('/api/orders', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${localStorage.getItem('token')}`
+            },
+            body: JSON.stringify(orderData)
+        });
+        
+        if (!response.ok) {
+            throw new Error('주문 생성에 실패했습니다.');
+        }
+        
+        const order = await response.json();
+        return order;
+    } catch (error) {
+        console.error('오류:', error);
+        throw error;
+    }
+}
+
+// PUT 요청
+async function updateProduct(id, productData) {
+    const response = await fetch(`/api/products/${id}`, {
+        method: 'PUT',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(productData)
+    });
+    return response.json();
+}
+
+// DELETE 요청
+async function deleteProduct(id) {
+    const response = await fetch(`/api/products/${id}`, {
+        method: 'DELETE'
+    });
+    return response.ok;
+}
+```
+
+#### 3. JWT 토큰 포함 규칙
+
+**필수**: POST, PUT, DELETE 요청 시 JWT 토큰을 Authorization 헤더에 포함해야 합니다.
+
+```javascript
+function getAuthHeaders() {
+    const token = localStorage.getItem('token');
+    const headers = {
+        'Content-Type': 'application/json'
+    };
+    
+    if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+    }
+    
+    return headers;
+}
+
+// 사용 예시
+const response = await fetch('/api/orders', {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: JSON.stringify(orderData)
+});
+```
+
+**참고**: GET 요청도 인증이 필요한 경우 토큰을 포함할 수 있습니다.
+
+### 인증 상태 관리
+
+#### 1. JWT 토큰 저장
+
+**위치**: `localStorage`
+
+**저장 항목**:
+- `token`: JWT 토큰
+- `username`: 사용자명
+- `role`: 사용자 역할 (ADMIN, USER)
+- `email`: 이메일 (선택적)
+
+```javascript
+// 로그인 성공 시 저장
+localStorage.setItem('token', data.token);
+localStorage.setItem('username', data.username);
+localStorage.setItem('role', data.role);
+localStorage.setItem('email', data.email);
+```
+
+#### 2. 인증 상태 확인
+
+```javascript
+function isAuthenticated() {
+    const token = localStorage.getItem('token');
+    return token !== null && token !== '';
+}
+
+function getUserRole() {
+    return localStorage.getItem('role');
+}
+
+function isAdmin() {
+    return getUserRole() === 'ADMIN';
+}
+```
+
+#### 3. 로그아웃 처리
+
+```javascript
+function logout() {
+    if (confirm('로그아웃 하시겠습니까?')) {
+        // localStorage 클리어
+        localStorage.removeItem('token');
+        localStorage.removeItem('username');
+        localStorage.removeItem('role');
+        localStorage.removeItem('email');
+        
+        // 메인 페이지로 리다이렉트
+        window.location.href = '/';
+    }
+}
+```
+
+### UI 분기 처리 (JWT 기반)
+
+#### 1. HTML 템플릿에서 서버 사이드 분기
+
+Thymeleaf를 사용하여 서버에서 인증 상태를 확인하고 UI를 분기할 수 있습니다:
+
+```html
+<!-- Controller에서 모델에 인증 정보 전달 -->
+<div th:if="${isAuthenticated}">
+    <span th:text="${username}">사용자명</span>
+    <a href="#" th:onclick="'logout()'">로그아웃</a>
+</div>
+
+<div th:unless="${isAuthenticated}">
+    <a th:href="@{/login}">로그인</a>
+</div>
+
+<!-- 관리자 전용 영역 -->
+<div th:if="${userRole == 'ADMIN'}">
+    <a th:href="@{/admin}">관리자 페이지</a>
+</div>
+```
+
+#### 2. JavaScript에서 클라이언트 사이드 분기
+
+페이지 로드 후 JavaScript로 인증 상태를 확인하여 UI를 업데이트합니다:
+
+```javascript
+// 페이지 로드 시 실행
+document.addEventListener('DOMContentLoaded', function() {
+    updateAuthMenu();
+    checkAuthAndRedirect();
+});
+
+// 인증 메뉴 업데이트
+function updateAuthMenu() {
+    const authLink = document.getElementById('authLink');
+    const token = localStorage.getItem('token');
+    
+    if (token) {
+        // 로그인된 경우
+        authLink.textContent = '로그아웃';
+        authLink.href = '#';
+        authLink.onclick = function(e) {
+            e.preventDefault();
+            logout();
+        };
+    } else {
+        // 로그인되지 않은 경우
+        authLink.textContent = '로그인';
+        authLink.href = '/login';
+        authLink.onclick = null;
+    }
+}
+
+// 관리자 메뉴 표시/숨김
+function updateAdminMenu() {
+    const adminLink = document.getElementById('adminLink');
+    if (isAdmin()) {
+        adminLink.style.display = 'block';
+    } else {
+        adminLink.style.display = 'none';
+    }
+}
+```
+
+#### 3. 인증 필수 페이지 접근 제어
+
+```javascript
+// 페이지 진입 시 인증 확인
+function checkAuthAndRedirect() {
+    const requiresAuth = document.body.dataset.requiresAuth === 'true';
+    
+    if (requiresAuth && !isAuthenticated()) {
+        alert('로그인이 필요합니다.');
+        window.location.href = '/login';
+        return false;
+    }
+    
+    // 관리자 권한 확인
+    const requiresAdmin = document.body.dataset.requiresAdmin === 'true';
+    if (requiresAdmin && !isAdmin()) {
+        alert('관리자 권한이 필요합니다.');
+        window.location.href = '/';
+        return false;
+    }
+    
+    return true;
+}
+```
+
+**HTML에서 데이터 속성 설정**:
+```html
+<body data-requires-auth="true" data-requires-admin="false">
+    <!-- 페이지 내용 -->
+</body>
+```
+
+### 에러 처리
+
+```javascript
+// 공통 에러 처리 함수
+async function handleApiRequest(url, options) {
+    try {
+        const response = await fetch(url, options);
+        
+        // 인증 오류 처리
+        if (response.status === 401) {
+            alert('로그인이 필요합니다.');
+            window.location.href = '/login';
+            return null;
+        }
+        
+        // 권한 오류 처리
+        if (response.status === 403) {
+            alert('권한이 없습니다.');
+            return null;
+        }
+        
+        if (!response.ok) {
+            throw new Error(`HTTP 오류: ${response.status}`);
+        }
+        
+        return await response.json();
+    } catch (error) {
+        console.error('API 요청 실패:', error);
+        alert('요청 처리 중 오류가 발생했습니다.');
+        return null;
+    }
+}
+```
+
+### DOM 조작 규칙
+
+```javascript
+// ✅ 권장: Bootstrap Modal API 사용
+const modal = new bootstrap.Modal(document.getElementById('exampleModal'));
+modal.show();
+modal.hide();
+
+// ✅ 권장: 이벤트 리스너 사용
+document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('submitBtn').addEventListener('click', handleSubmit);
+});
+
+// ❌ 비권장: 인라인 이벤트 핸들러
+<button onclick="handleClick()">클릭</button>  // 가능하지만 분리 권장
+```
+
+## 파일 구조 규칙
+
+### 템플릿 파일 위치
+
+**위치**: `gateway-service/src/main/resources/templates/`
+
+**파일 목록**:
+- `index.html`: 홈페이지
+- `login.html`: 로그인 페이지
+- `register.html`: 회원가입 페이지
+- `menu.html`: 메뉴 페이지
+- `order.html`: 주문 페이지
+- `myorders.html`: 내 주문 목록
+- `admin.html`: 관리자 페이지
+- `inventory.html`: 재고 관리 대시보드
+
+### 정적 리소스 위치
+
+**CSS**: `gateway-service/src/main/resources/static/css/`
+- `style.css`: 커스텀 스타일
+
+**JavaScript**: `gateway-service/src/main/resources/static/js/`
+- `products.js`: 상품 관련 JavaScript
+- `orders.js`: 주문 관련 JavaScript
+
+### 정적 리소스 참조
+
+```html
+<!-- CSS 참조 -->
+<link rel="stylesheet" href="/css/style.css">
+
+<!-- JavaScript 참조 -->
+<script src="/js/products.js"></script>
+<script src="/js/orders.js"></script>
+```
+
+**참고**: Thymeleaf를 사용한 동적 참조도 가능:
+```html
+<link th:href="@{/css/style.css}" rel="stylesheet">
+<script th:src="@{/js/products.js}"></script>
+```
+
+## SSR 구조 활용
+
+### 서버 사이드 렌더링 원칙
+
+1. **초기 데이터는 서버에서 렌더링**: 페이지 로드 시 필요한 데이터는 Thymeleaf로 서버에서 렌더링
+2. **동적 업데이트는 클라이언트에서**: 사용자 상호작용에 따른 데이터 업데이트는 JavaScript로 처리
+3. **하이브리드 방식**: SSR + 클라이언트 사이드 상호작용
+
+### 예시: 상품 목록 표시
+
+```html
+<!-- 서버에서 초기 데이터 렌더링 -->
+<table>
+    <tbody>
+        <tr th:each="product : ${products}">
+            <td th:text="${product.id}">1</td>
+            <td th:text="${product.name}">상품명</td>
+            <td th:text="${product.price}">가격</td>
+        </tr>
+    </tbody>
+</table>
+
+<!-- JavaScript로 동적 업데이트 -->
+<script>
+async function refreshProducts() {
+    const response = await fetch('/api/products');
+    const products = await response.json();
+    
+    // DOM 업데이트
+    const tbody = document.querySelector('tbody');
+    tbody.innerHTML = products.map(product => `
+        <tr>
+            <td>${product.id}</td>
+            <td>${product.name}</td>
+            <td>${product.price}</td>
+        </tr>
+    `).join('');
+}
+</script>
+```
+
+## 코딩 규칙
+
+### 네이밍 규칙
+
+- **변수명**: camelCase (예: `productList`, `userName`)
+- **함수명**: camelCase 동사로 시작 (예: `loadProducts()`, `updateAuthMenu()`)
+- **상수명**: UPPER_SNAKE_CASE (예: `MAX_RETRY_COUNT`)
+- **CSS 클래스**: kebab-case (예: `product-card`, `user-menu`)
+
+### 코드 구조
+
+```javascript
+// 1. 전역 변수 선언
+let productModal;
+let productList = [];
+
+// 2. 유틸리티 함수
+function formatPrice(price) {
+    return price.toLocaleString() + '원';
+}
+
+// 3. API 호출 함수
+async function loadProducts() {
+    // ...
+}
+
+// 4. 이벤트 핸들러
+function handleSubmit(e) {
+    e.preventDefault();
+    // ...
+}
+
+// 5. 초기화 함수
+document.addEventListener('DOMContentLoaded', function() {
+    initialize();
+});
+
+function initialize() {
+    loadProducts();
+    setupEventListeners();
+}
+```
+
+### 주석 규칙
+
+```javascript
+/**
+ * 상품 목록을 로드하고 테이블에 표시합니다.
+ * @returns {Promise<void>}
+ */
+async function loadProducts() {
+    // API 호출
+    const response = await fetch('/api/products');
+    // ...
+}
+
+// TODO: 에러 처리 개선 필요
+// FIXME: 토큰 만료 시 자동 갱신 구현
+```
+
+## 개발 체크리스트
+
+프론트엔드 코드 작성 시 다음을 확인하세요:
+
+- [ ] HTML 파일에 Thymeleaf 네임스페이스가 선언되어 있는가?
+- [ ] Bootstrap 5 클래스를 우선적으로 사용하고 있는가?
+- [ ] 모든 API 호출이 `/api/...` 경로를 사용하는가?
+- [ ] POST/PUT/DELETE 요청에 JWT 토큰이 포함되어 있는가?
+- [ ] 인증 상태에 따라 UI가 적절히 분기 처리되어 있는가?
+- [ ] Fetch API를 사용하고 있는가? (jQuery, axios 등 사용 금지)
+- [ ] 에러 처리가 적절히 구현되어 있는가?
+- [ ] localStorage를 사용하여 토큰을 관리하고 있는가?
+- [ ] Bootstrap Modal, Dropdown 등 컴포넌트를 올바르게 사용하고 있는가?
+
+## 금지 사항
+
+1. ❌ 프론트엔드 프레임워크 사용 (Vue.js, React, Angular 등)
+2. ❌ TypeScript 사용
+3. ❌ 빌드 도구 사용 (Vite, Webpack 등)
+4. ❌ 서비스 직접 호출 (Gateway 경로 사용 필수)
+5. ❌ jQuery, axios 등 외부 라이브러리 사용 (Fetch API만 사용)
+6. ❌ CSS 프레임워크 사용 (Bootstrap 5만 사용)
+7. ❌ 인라인 스타일 남용 (Bootstrap 클래스 우선)
+
+---
+**이 규칙은 Gateway Service의 모든 프론트엔드 코드에 적용됩니다.**

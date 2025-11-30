@@ -1,0 +1,243 @@
+---
+name: msa-architecture
+description: '프로젝트 전체의 기술 스택, MSA 5개 서비스 구조, Gateway 인증 규칙, Thymeleaf Frontend 원칙 정의. 모든 개발 시 항상 참조해야 함.'
+always: true
+glob: '**/*.{java,yml,yaml,gradle,html,css,js}'
+---
+
+# MSA 아키텍처 규칙
+
+## 프로젝트 개요
+
+이 프로젝트는 **Spring Boot 3.1.5** 기반의 **마이크로서비스 아키텍처(MSA)** 커피샵 주문 관리 시스템입니다.
+
+## 핵심 기술 스택
+
+### Backend
+- **Spring Boot 3.1.5**: 마이크로서비스 프레임워크
+- **Spring Cloud 2022.0.4**: 클라우드 네이티브 기능
+- **JDK 17**: Java 개발 환경
+- **Gradle 8.8**: 빌드 도구
+- **Spring Cloud Gateway**: API Gateway (WebFlux 기반, 포트: 8000)
+- **Netflix Eureka**: 서비스 디스커버리 (포트: 8761)
+- **Spring AMQP**: RabbitMQ 통신 (포트: 5672)
+- **Spring Data JPA**: 데이터 접근 계층
+- **H2 Database**: 인메모리 데이터베이스
+- **JWT**: 인증 토큰
+- **BCrypt**: 비밀번호 암호화
+
+### Frontend
+- **Thymeleaf**: 서버 사이드 템플릿 엔진
+- **HTML/CSS/JavaScript**: 클라이언트 사이드 기술
+- **Bootstrap 5**: UI 프레임워크 (CDN)
+
+### Infrastructure
+- **Docker**: 컨테이너화
+- **Kubernetes**: 오케스트레이션
+- **RabbitMQ**: 메시지 브로커
+
+## MSA 서비스 구조
+
+프로젝트는 다음 **5개의 비즈니스 마이크로서비스**로 구성됩니다:
+
+### 1. Product Service (포트: 8001)
+- **역할**: 상품 관리
+- **기능**: 상품 CRUD, 카테고리별 상품 조회
+- **패키지 구조**: `com.example.product.*`
+  - `config/`: RabbitMQ 설정
+  - `controller/`: REST API
+  - `messaging/`: 메시지 Consumer
+  - `model/`: 엔티티
+  - `repository/`: 데이터 접근
+- **데이터베이스**: H2 (Database per Service 패턴)
+
+### 2. Order Service (포트: 8002)
+- **역할**: 주문 관리 및 이벤트 발행
+- **기능**: 주문 생성, 주문 상태 추적, 주문 항목 관리, 옵션 선택 지원
+- **패키지 구조**: `com.example.order.*`
+  - `config/`: RabbitMQ 설정
+  - `controller/`: REST API
+  - `messaging/`: 메시지 Producer
+  - `model/`: 엔티티
+  - `repository/`: 데이터 접근
+- **데이터베이스**: H2 (Database per Service 패턴)
+- **이벤트 발행**: `order.created` 이벤트를 RabbitMQ로 발행
+
+### 3. Board Service (포트: 8080)
+- **역할**: 게시판 관리
+- **기능**: 게시글 CRUD, 댓글 기능, 검색 기능
+- **패키지 구조**: `com.example.board.*`
+- **데이터베이스**: H2 (Database per Service 패턴)
+
+### 4. Inventory Service (포트: 8003)
+- **역할**: 원재료 기반 재고 관리
+- **기능**: 
+  - 원재료 관리 (커피콩, 우유, 시럽, 물 등)
+  - 레시피 기반 차감 (메뉴별 레시피에 따라 필요한 원재료 자동 차감)
+  - 옵션 기반 차감 (샷 추가, 시럽 추가 등 옵션 선택 시 추가 원재료 차감)
+  - 자동 품절 처리 (재고 부족이 5회 누적되면 해당 메뉴 자동 품절 처리)
+  - 재고 부족 알림 (임계값 이하일 때 Notification Service로 알림 발송)
+- **패키지 구조**: `com.example.inventory.*`
+  - `config/`: RabbitMQ 설정
+  - `controller/`: REST API
+  - `messaging/`: 메시지 Consumer
+  - `entity/`: 원재료, 레시피, 옵션 매핑 엔티티
+  - `repository/`: 데이터 접근
+- **데이터베이스**: H2 (Database per Service 패턴)
+- **이벤트 발행**: `inventory.low` 이벤트를 RabbitMQ로 발행
+- **이벤트 수신**: `order.created` 이벤트를 RabbitMQ로부터 수신
+
+### 5. Notification Service (포트: 8004)
+- **역할**: 알림 처리
+- **기능**: 재고 부족 알림 처리, 메뉴 품절 알림 발송
+- **패키지 구조**: `com.example.notification.*`
+  - `config/`: RabbitMQ 설정
+  - `messaging/`: 메시지 Consumer
+- **이벤트 수신**: `inventory.low` 이벤트를 RabbitMQ로부터 수신
+
+## Gateway Service 인증 규칙
+
+Gateway Service는 **AuthInterceptor**를 사용하여 JWT 인증을 처리합니다.
+
+### 인증 제외 경로
+다음 경로는 인증 없이 접근 가능합니다:
+- `/login` - 로그인 페이지
+- `/register` - 회원가입 페이지
+- `/css/**` - CSS 정적 리소스
+- `/js/**` - JavaScript 정적 리소스
+- `/images/**` - 이미지 정적 리소스
+- `/h2-console/**` - H2 콘솔
+
+### 인증 필수 규칙
+- **GET 요청**: 일부 경로는 인증 제외, 나머지는 인증 권장
+- **POST/PUT/DELETE 요청**: JWT 토큰 필수
+- **JWT 토큰 형식**: `Authorization: Bearer <token>`
+- 인증 실패 시 `/login` 페이지로 리다이렉트
+
+### 관리자 권한
+- `/admin/**`, `/api/admin/**` 경로는 추가로 **ADMIN** 역할 검증 필요
+- `AdminInterceptor`가 세션의 `role` 속성을 확인
+
+## Frontend 아키텍처 규칙
+
+### Thymeleaf 템플릿 엔진
+- **위치**: `gateway-service/src/main/resources/templates/`
+- **파일 형식**: `.html` 파일에 Thymeleaf 네임스페이스 선언
+  ```html
+  <html xmlns:th="http://www.thymeleaf.org">
+  ```
+- **템플릿 파일**:
+  - `index.html` - 홈페이지
+  - `login.html` - 로그인 페이지
+  - `register.html` - 회원가입 페이지
+  - `menu.html` - 메뉴 페이지
+  - `order.html` - 주문 페이지
+  - `myorders.html` - 내 주문 목록
+  - `admin.html` - 관리자 페이지
+  - `inventory.html` - 재고 관리 대시보드
+
+### 정적 리소스
+- **위치**: `gateway-service/src/main/resources/static/`
+- **구조**:
+  - `css/style.css` - 스타일시트
+  - `js/orders.js` - 주문 관련 JavaScript
+  - `js/products.js` - 상품 관련 JavaScript
+
+### JavaScript 규칙
+- **순수 JavaScript** 사용 (프레임워크 없음)
+- **Bootstrap 5** (CDN) 사용
+- **Fetch API**를 사용한 REST API 호출
+- 모든 API 호출은 `/api/**` 경로를 통해 Gateway Service로 라우팅
+
+## 서비스 간 통신 규칙
+
+### 동기 통신 (REST API)
+- **Gateway → 각 서비스**: Eureka를 통한 서비스 디스커버리로 동적 라우팅
+- **프로토콜**: HTTP/HTTPS
+- **패턴**: 요청-응답 패턴
+
+### 비동기 통신 (RabbitMQ)
+- **Exchange**: `coffee-shop-exchange` (DirectExchange)
+- **이벤트**:
+  - `order.created` - 주문 생성 이벤트 (Order Service → Inventory Service)
+  - `inventory.low` - 재고 부족 이벤트 (Inventory Service → Notification Service)
+  - `menu.stock.exhausted` - 메뉴 품절 이벤트
+- **메시지 포맷**: JSON
+- **비동기 처리**: 이벤트 기반 아키텍처 구현
+
+## 데이터베이스 규칙
+
+### Database per Service 패턴
+- 각 마이크로서비스는 **독립적인 H2 데이터베이스**를 사용
+- 서비스 간 직접 DB 접근 금지
+- API를 통해서만 데이터 접근
+- 이벤트를 통한 데이터 일관성 유지
+
+### 데이터 초기화
+- `data.sql` 파일을 통한 초기 데이터 설정
+- 서비스 시작 시 자동 실행
+
+## 코딩 규칙
+
+### Java 패키지 구조
+모든 서비스는 다음 패키지 구조를 따라야 합니다:
+```
+com.example.{service-name}/
+├── config/          # 설정 클래스 (RabbitMQ, Spring Cloud 등)
+├── controller/      # REST API 컨트롤러
+├── messaging/       # RabbitMQ 메시지 Producer/Consumer
+├── model/ 또는 entity/  # 엔티티 클래스
+├── repository/      # 데이터 접근 레포지토리
+├── service/         # 비즈니스 로직 서비스 (선택적)
+└── dto/             # 데이터 전송 객체 (선택적)
+```
+
+### 네이밍 규칙
+- **서비스명**: `{service-name}-service` (예: `product-service`)
+- **포트**: 각 서비스별 고유 포트 사용
+- **애플리케이션명**: `{service-name}-service` (Eureka 등록명)
+- **RabbitMQ 큐명**: 소문자, 점 구분자 (예: `order.created`, `inventory.low`)
+
+### 설정 파일
+- **로컬 환경**: `application.properties`
+- **Kubernetes 환경**: `application-k8s.properties`
+- Eureka URL, RabbitMQ 호스트 등 환경별 설정 분리
+
+## 빌드 및 배포 규칙
+
+### Gradle 설정
+- 루트 `build.gradle`: 공통 의존성 관리
+- 각 서비스별 `build.gradle`: 서비스별 의존성
+- `settings.gradle`: 멀티 프로젝트 설정
+
+### Docker
+- 각 서비스별 `Dockerfile` 존재
+- 멀티 스테이지 빌드 사용 (빌드 단계 + 런타임 단계)
+- 이미지명: `{service-name}-service:1.0`
+
+### Kubernetes
+- 배포 파일 위치: `k8s/` 디렉토리
+- 각 서비스별 `{service-name}-deployment.yaml`
+- StatefulSet: RabbitMQ
+
+## 개발 시 준수 사항
+
+1. **서비스 독립성**: 각 서비스는 독립적으로 개발, 테스트, 배포 가능해야 함
+2. **Database per Service**: 서비스 간 직접 DB 접근 절대 금지
+3. **이벤트 기반 통신**: 서비스 간 느슨한 결합을 위해 비동기 메시징 활용
+4. **JWT 인증**: Gateway를 통한 모든 API 호출은 적절한 인증 필요
+5. **Thymeleaf 템플릿**: Frontend는 Gateway Service의 templates 폴더에 위치
+6. **정적 리소스**: CSS/JS는 Gateway Service의 static 폴더에 위치
+7. **포트 관리**: 각 서비스는 명시된 포트 번호 사용
+8. **Eureka 등록**: 모든 비즈니스 서비스는 Eureka에 자동 등록
+
+## 참고 문서
+
+- `docs/README.md` - 프로젝트 전체 개요
+- `docs/ARCHITECTURE.md` - 아키텍처 상세 설명
+- `docs/API.md` - API 문서
+- `docs/DEVELOPMENT.md` - 개발 환경 설정
+- `docs/NOTIFICATION_SYSTEM.md` - 알림 시스템 작동 방식
+
+---
+**이 규칙 파일은 프로젝트의 모든 개발 작업 시 항상 참조해야 합니다.**

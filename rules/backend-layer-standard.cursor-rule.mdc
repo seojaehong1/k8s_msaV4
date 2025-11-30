@@ -1,0 +1,432 @@
+---
+name: backend-layer-standard
+description: '모든 Spring Boot 서비스의 Controller-Service-Repository 계층 구조 준수 원칙 및 Messaging 구현 규칙 정의.'
+always: false
+glob: '*service/src/main/java/**/*.java'
+---
+
+# 백엔드 계층 구조 표준 규칙
+
+## 개요
+
+모든 백엔드 마이크로서비스 (Product, Order, Board, Inventory, Notification)는 **Controller-Service-Repository 3계층 구조**를 엄격하게 준수해야 합니다. 이 규칙은 코드의 유지보수성, 테스트 용이성, 비즈니스 로직의 재사용성을 보장합니다.
+
+## 계층 구조 원칙
+
+### 1. Controller 계층 (Presentation Layer)
+
+**위치**: `{service-name}/src/main/java/com/example/{service}/controller/`
+
+**역할과 책임**:
+- **HTTP 요청/응답 처리**: 클라이언트의 HTTP 요청을 받아 응답을 반환
+- **입력 검증**: 요청 데이터의 기본적인 유효성 검사 (파라미터, 경로 변수 등)
+- **HTTP 상태 코드 관리**: 적절한 HTTP 상태 코드 반환 (200, 201, 400, 404, 500 등)
+- **DTO 변환**: Entity를 DTO로 변환하여 응답, 또는 DTO를 Entity로 변환하여 전달
+
+**금지 사항**:
+- ❌ Repository를 직접 주입받아 사용 (Service 계층을 통해야 함)
+- ❌ 비즈니스 로직 구현 (Service 계층으로 위임)
+- ❌ 데이터베이스 트랜잭션 관리 (Service 계층에서 처리)
+- ❌ 복잡한 데이터 처리 로직
+
+**허용 사항**:
+- ✅ Service 계층 메서드 호출
+- ✅ HTTP 관련 설정 (CORS, 헤더 등)
+- ✅ 요청/응답 데이터 변환
+
+**예시**:
+```java
+@RestController
+@RequestMapping("/api/orders")
+public class OrderController {
+    
+    private final OrderService orderService;  // Service 계층 주입
+    
+    @GetMapping("/{id}")
+    public ResponseEntity<Order> getOrder(@PathVariable Long id) {
+        Order order = orderService.getOrderById(id);  // Service 호출
+        return ResponseEntity.ok(order);
+    }
+    
+    @PostMapping
+    public ResponseEntity<Order> createOrder(@RequestBody OrderCreateRequest request) {
+        Order order = orderService.createOrder(request);  // 비즈니스 로직은 Service에 위임
+        return ResponseEntity.status(HttpStatus.CREATED).body(order);
+    }
+}
+```
+
+### 2. Service 계층 (Business Logic Layer)
+
+**위치**: `{service-name}/src/main/java/com/example/{service}/service/`
+
+**역할과 책임**:
+- **비즈니스 로직 구현**: 도메인별 비즈니스 규칙 및 처리 로직
+- **트랜잭션 관리**: `@Transactional` 어노테이션을 사용한 트랜잭션 제어
+- **Repository 조합**: 여러 Repository를 조합하여 복잡한 비즈니스 로직 구현
+- **데이터 검증**: 비즈니스 규칙에 따른 데이터 유효성 검증
+- **이벤트 발행**: RabbitMQ를 통한 이벤트 발행 (Producer 주입 후 호출)
+
+**특징**:
+- `@Service` 어노테이션 필수
+- `@Transactional(readOnly = true)` 기본 사용, 쓰기 작업에만 `@Transactional` 사용
+- Repository와 MessageProducer를 주입받아 사용
+
+**예시**:
+```java
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class OrderService {
+    
+    private final OrderRepository orderRepository;  // Repository 주입
+    private final OrderMessageProducer orderMessageProducer;  // 이벤트 발행용
+    
+    @Transactional  // 쓰기 작업이므로 별도 트랜잭션
+    public Order createOrder(OrderCreateRequest request) {
+        // 비즈니스 로직 처리
+        Order order = new Order();
+        // ... 주문 생성 로직
+        
+        // Repository를 통한 데이터 저장
+        Order savedOrder = orderRepository.save(order);
+        
+        // 이벤트 발행
+        orderMessageProducer.sendOrderCreatedEvent(savedOrder);
+        
+        return savedOrder;
+    }
+}
+```
+
+**Service 계층이 없는 경우**:
+- 간단한 CRUD 작업만 필요한 경우, Service 계층 없이 Controller에서 Repository 직접 사용 가능
+- 단, 비즈니스 로직이 필요하거나 트랜잭션이 필요한 경우 Service 계층 필수
+
+### 3. Repository 계층 (Data Access Layer)
+
+**위치**: `{service-name}/src/main/java/com/example/{service}/repository/`
+
+**역할과 책임**:
+- **데이터 접근**: Spring Data JPA를 통한 데이터베이스 CRUD 작업
+- **쿼리 메서드**: Spring Data JPA의 메서드 쿼리 또는 `@Query` 어노테이션을 사용한 커스텀 쿼리
+- **데이터 조회**: Entity 조회 및 필터링
+
+**특징**:
+- `JpaRepository<Entity, ID>` 또는 `CrudRepository<Entity, ID>` 인터페이스 상속
+- 메서드명으로 쿼리 자동 생성 (예: `findByCategoryId`, `findByAvailableTrue`)
+- 커스텀 쿼리가 필요한 경우 `@Query` 어노테이션 사용
+
+**예시**:
+```java
+@Repository
+public interface OrderRepository extends JpaRepository<Order, Long> {
+    List<Order> findByCustomerEmailOrderByOrderDateDesc(String email);
+    
+    @Query("SELECT o FROM Order o WHERE o.status = :status")
+    List<Order> findByStatus(@Param("status") OrderStatus status);
+}
+```
+
+**금지 사항**:
+- ❌ 비즈니스 로직 포함
+- ❌ 다른 Repository 호출
+
+## Messaging 폴더 규칙
+
+### 위치
+**위치**: `{service-name}/src/main/java/com/example/{service}/messaging/`
+
+### 역할 구분
+
+#### 1. Producer (이벤트 발행)
+
+**역할**:
+- RabbitMQ로 **이벤트 발행**만 담당
+- 비즈니스 로직 없음
+- `RabbitTemplate`을 사용하여 메시지 전송
+
+**구현 원칙**:
+- `@Component` 어노테이션 사용
+- `RabbitTemplate` 주입
+- Service 계층에서 주입받아 사용
+- 메시지 변환 (Entity → DTO) 처리
+
+**예시**:
+```java
+@Component
+public class OrderMessageProducer {
+    
+    @Autowired
+    private RabbitTemplate rabbitTemplate;
+    
+    private static final String EXCHANGE = "coffee-shop-exchange";
+    
+    public void sendOrderCreatedEvent(Order order) {
+        OrderDTO orderDTO = OrderDTO.from(order);  // Entity → DTO 변환
+        rabbitTemplate.convertAndSend(EXCHANGE, "order.created", orderDTO);
+    }
+}
+```
+
+#### 2. Consumer (이벤트 수신)
+
+**역할**:
+- RabbitMQ로부터 **이벤트 수신**만 담당
+- 이벤트에 따른 비즈니스 로직 처리 가능
+- Repository를 직접 주입받아 사용 가능 (Consumer는 별도 진입점)
+
+**구현 원칙**:
+- `@Component` 어노테이션 사용
+- `@RabbitListener(queues = "queue-name")` 어노테이션 사용
+- 필요한 Repository 주입
+- 트랜잭션 처리가 필요한 경우 `@Transactional` 사용
+
+**예시**:
+```java
+@Component
+public class InventoryMessageConsumer {
+    
+    @Autowired
+    private RawMaterialRepository rawMaterialRepository;
+    
+    @RabbitListener(queues = "order.created")
+    @Transactional
+    public void handleOrderCreated(OrderDTO order) {
+        // 이벤트 수신 후 재고 차감 처리
+        // Repository를 직접 사용하여 데이터 조회 및 수정
+        // 비즈니스 로직 포함 가능
+    }
+}
+```
+
+**Messaging 폴더 금지 사항**:
+- ❌ HTTP 요청 처리 (Controller 계층 역할)
+- ❌ REST API 엔드포인트 제공
+- ❌ 복잡한 비즈니스 로직 (가능하면 Service로 분리)
+
+## Entity/Model 폴더 규칙
+
+### Entity 폴더 (Inventory Service)
+
+**위치**: `inventory-service/src/main/java/com/example/inventory/entity/`
+
+**특징**:
+- Inventory Service는 `entity/` 폴더를 사용
+- 포함 엔티티:
+  - `RawMaterial`: 원재료 엔티티
+  - `RecipeMapping`: 레시피 매핑 엔티티 (메뉴-원재료 관계)
+  - `OptionMapping`: 옵션 매핑 엔티티 (옵션-원재료 관계)
+  - `MenuFailureCounter`: 메뉴별 실패 카운터 엔티티
+
+### Model 폴더 (다른 서비스)
+
+**위치**: `{service-name}/src/main/java/com/example/{service}/model/`
+
+**특징**:
+- Product, Order, Board 서비스는 `model/` 폴더 사용
+- JPA Entity 클래스 포함
+
+**공통 규칙**:
+- `@Entity` 어노테이션 사용
+- `@Table` 어노테이션으로 테이블명 명시
+- Lombok `@Data` 어노테이션 사용 가능
+- 연관 관계 매핑은 적절히 사용
+
+## 계층 간 의존성 규칙
+
+### 의존성 방향 (단방향)
+
+```
+Controller → Service → Repository
+                ↓
+         MessageProducer (이벤트 발행)
+                ↓
+         RabbitMQ
+                ↓
+         MessageConsumer (이벤트 수신)
+                ↓
+         Repository (Consumer에서 직접 사용)
+```
+
+### 의존성 규칙
+
+1. **Controller → Service**: ✅ 허용 (필수)
+2. **Controller → Repository**: ❌ 금지 (Service 계층 경유)
+3. **Service → Repository**: ✅ 허용 (필수)
+4. **Service → MessageProducer**: ✅ 허용 (이벤트 발행 시)
+5. **MessageConsumer → Repository**: ✅ 허용 (이벤트 처리 시)
+6. **MessageConsumer → Service**: ✅ 허용 (복잡한 로직이 필요한 경우)
+
+## 각 서비스별 구조
+
+### Order Service
+```
+order-service/
+├── controller/
+│   └── OrderController.java       (Service 계층 사용)
+├── service/
+│   └── OrderService.java          (Repository + MessageProducer 사용)
+├── repository/
+│   └── OrderRepository.java
+└── messaging/
+    └── OrderMessageProducer.java  (이벤트 발행)
+```
+
+### Board Service
+```
+board-service/
+├── controller/
+│   ├── PostController.java        (Service 계층 사용)
+│   └── CommentController.java     (Service 계층 사용)
+├── service/
+│   ├── PostService.java           (Repository 사용)
+│   └── CommentService.java        (Repository 사용)
+└── repository/
+    ├── PostRepository.java
+    └── CommentRepository.java
+```
+
+### Product Service
+```
+product-service/
+├── controller/
+│   ├── ProductController.java     (Repository 직접 사용 또는 Service 사용)
+│   ├── MenuController.java        (MenuService 사용)
+│   └── CategoryController.java    (Repository 직접 사용)
+├── service/
+│   └── MenuService.java           (Repository 사용)
+└── repository/
+    ├── ProductRepository.java
+    ├── MenuRepository.java
+    └── CategoryRepository.java
+```
+
+### Inventory Service
+```
+inventory-service/
+├── controller/
+│   └── InventoryController.java   (Repository 직접 사용 - Service 계층 없음)
+├── entity/                        (Entity 폴더 사용)
+│   ├── RawMaterial.java
+│   ├── RecipeMapping.java
+│   ├── OptionMapping.java
+│   └── MenuFailureCounter.java
+├── repository/
+│   ├── RawMaterialRepository.java
+│   ├── RecipeMappingRepository.java
+│   ├── OptionMappingRepository.java
+│   └── MenuFailureCounterRepository.java
+└── messaging/
+    └── InventoryMessageConsumer.java  (이벤트 수신, Repository 직접 사용)
+```
+
+### Notification Service
+```
+notification-service/
+└── messaging/
+    └── NotificationMessageConsumer.java  (이벤트 수신만, Controller 없음)
+```
+
+## 예외 사항
+
+### Service 계층이 없는 경우
+
+다음 경우에는 Service 계층 없이 Controller에서 Repository 직접 사용 가능:
+- 단순 CRUD 작업만 수행
+- 비즈니스 로직이 거의 없는 경우
+- 예: ProductService의 일부 Controller, InventoryService Controller
+
+단, 다음 경우에는 Service 계층 **필수**:
+- 복잡한 비즈니스 로직이 있는 경우
+- 여러 Repository를 조합해야 하는 경우
+- 트랜잭션이 중요한 경우
+- 이벤트 발행이 필요한 경우
+
+### Notification Service
+
+- Controller 없음 (이벤트 수신만 처리)
+- Messaging Consumer만 존재
+- REST API 제공 불필요
+
+## 코딩 규칙
+
+### 어노테이션 사용
+
+**Controller**:
+```java
+@RestController
+@RequestMapping("/api/{resource}")
+public class XxxController {
+    private final XxxService xxxService;  // RequiredArgsConstructor 사용
+}
+```
+
+**Service**:
+```java
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)  // 읽기 전용 기본값
+public class XxxService {
+    private final XxxRepository xxxRepository;
+    
+    @Transactional  // 쓰기 작업에만 별도 명시
+    public Xxx create(Xxx xxx) {
+        // ...
+    }
+}
+```
+
+**Repository**:
+```java
+@Repository
+public interface XxxRepository extends JpaRepository<Xxx, Long> {
+    // 쿼리 메서드
+}
+```
+
+**MessageProducer**:
+```java
+@Component
+public class XxxMessageProducer {
+    @Autowired
+    private RabbitTemplate rabbitTemplate;
+    // ...
+}
+```
+
+**MessageConsumer**:
+```java
+@Component
+public class XxxMessageConsumer {
+    @Autowired
+    private XxxRepository xxxRepository;
+    
+    @RabbitListener(queues = "queue.name")
+    @Transactional
+    public void handleEvent(EventDTO event) {
+        // ...
+    }
+}
+```
+
+### 의존성 주입
+
+- **생성자 주입 권장**: `@RequiredArgsConstructor` (Lombok) 사용
+- **필드 주입 지양**: `@Autowired` 필드 주입은 최소화
+- **생성자 주입 예외**: MessageProducer, MessageConsumer는 `@Autowired` 필드 주입 허용
+
+## 개발 체크리스트
+
+새로운 기능 개발 시 다음을 확인하세요:
+
+- [ ] Controller는 Service 계층을 통해 Repository에 접근하는가?
+- [ ] 비즈니스 로직이 Service 계층에 구현되어 있는가?
+- [ ] Repository는 데이터 접근만 담당하는가?
+- [ ] 이벤트 발행은 MessageProducer를 통해 하는가?
+- [ ] 이벤트 수신은 MessageConsumer에서 처리하는가?
+- [ ] 트랜잭션은 Service 계층에서 관리되는가?
+- [ ] Entity/Model 폴더명이 서비스별 규칙에 맞는가?
+
+---
+**이 규칙은 모든 백엔드 서비스 개발 시 엄격하게 준수해야 합니다.**
